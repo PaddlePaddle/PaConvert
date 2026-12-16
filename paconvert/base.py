@@ -157,6 +157,15 @@ class BaseTransformer(ast.NodeTransformer):
             else:
                 other_nodes.append(node)
 
+        match_case_type = getattr(ast, "match_case", ())
+        if other_nodes and any(
+            isinstance(node, match_case_type) and node.guard in self.node_stack
+            for node in self.node_stack
+        ):
+            # A guard needs pattern-bound names before the case body executes.
+            # Let the caller mark a statement-based mapping as unsupported.
+            return False
+
         if len(import_nodes) > 0:
             self.record_scope((self.root, "body", 0), import_nodes)
 
@@ -307,6 +316,14 @@ class BaseTransformer(ast.NodeTransformer):
         return node
 
     def visit_With(self, node):
+        self.scope_stack.append(node)
+        super(BaseTransformer, self).generic_visit(node)
+        self.scope_stack.pop()
+        return node
+
+    def visit_match_case(self, node):
+        # A case body can use names bound by its pattern. Insert any auxiliary
+        # statements there rather than before the enclosing match statement.
         self.scope_stack.append(node)
         super(BaseTransformer, self).generic_visit(node)
         self.scope_stack.pop()
