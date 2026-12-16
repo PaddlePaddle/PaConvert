@@ -373,7 +373,15 @@ class Converter:
                 root = ast.parse(code)
 
             self.transfer_node(root, old_path)
-            code = astor.to_source(root)
+            match_type = getattr(ast, "Match", None)
+            if match_type is not None and any(
+                isinstance(node, match_type) for node in ast.walk(root)
+            ):
+                # astor cannot emit structural pattern matching. Preserve its
+                # existing output for modules that do not use this syntax.
+                code = ast.unparse(ast.fix_missing_locations(root)) + "\n"
+            else:
+                code = astor.to_source(root)
 
             # format code
             if not self.no_format:
